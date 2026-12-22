@@ -1,0 +1,17 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         noNamespaceSchemaLocation="../../../../UIElementsSchema/UIElements.xsd">
+    <Style src="project://database/Assets/_Project/UI/USS/HUD.uss" />
+    <ui:VisualElement name="hud-root" class="hud-root">
+        <ui:VisualElement name="top-bar" class="top-bar">
+            <ui:Label name="perception-indicator" text="PERCEPTION: RAW REALITY" class="perception-indicator" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="center-reticle" class="center-reticle" />
+
+        <ui:VisualElement name="bottom-panel" class="bottom-panel">
+            <ui:Label name="interaction-prompt" text="" class="interaction-prompt" />
+            <ui:Label name="ai-message-surface" text="" class="ai-message-surface" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

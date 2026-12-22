@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LUMEN: Zero Filter — 3D WebGL Vertical Slice</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #090b0f; color: #eef2f6; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    #viewport { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+    #perception-grade { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+    #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 3; background: radial-gradient(circle at center, transparent 58%, rgba(4, 6, 10, 0.5) 100%); }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 24px; z-index: 5; }
+    .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .pill {
+      font-size: 11.5px; letter-spacing: 1.6px; text-transform: uppercase;
+      background: rgba(14, 18, 24, 0.68); color: rgba(240, 245, 250, 0.94);
+      padding: 8px 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(8px);
+    }
+    .stats-pill {
+      font-family: ui-monospace, Consolas, monospace; font-size: 11px; letter-spacing: 0.6px;
+      background: rgba(12, 16, 20, 0.6); color: #b7d3ea;
+      padding: 7px 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.08);
+      backdrop-filter: blur(6px);
+    }
+    .reticle {
+      position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+      border-radius: 50%; background: rgba(255, 255, 255, 0.8); pointer-events: none; z-index: 6;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .reticle.focused { transform: scale(1.9); background: #ffe4a3; }
+
+    .bottom-panel { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 96px; }
+    #interaction-prompt {
+      display: none; font-size: 14.5px; background: rgba(10, 12, 16, 0.84);
+      padding: 7px 16px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.15);
+      backdrop-filter: blur(6px);
+    }
+    #ai-message {
+      display: none; max-width: 700px; text-align: center; font-size: 15px; line-height: 1.5;
+      color: #e6f0f8; background: rgba(14, 19, 25, 0.9); padding: 13px 22px;
+      border-radius: 6px; border: 1px solid rgba(210, 225, 240, 0.22);
+      backdrop-filter: blur(8px);
+    }
+
+    .overlay {
+      position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(6, 8, 12, 0.78); backdrop-filter: blur(6px); z-index: 20;
+    }
+    .overlay.open { display: flex; }
+    .card {
+      width: min(520px, 92vw); background: #12171f; border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 8px; padding: 24px 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+    }
+    .card h2 { font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: #f0d799; margin-bottom: 14px; }
+    .card p, .log-box { font-size: 14px; line-height: 1.55; color: #dce4ec; margin-bottom: 12px; }
+    .log-box {
+      font-family: ui-monospace, Consolas, monospace; background: rgba(0,0,0,0.35);
+      padding: 14px; border-radius: 4px; border-left: 3px solid #9ec5e6; white-space: pre-wrap;
+    }
+    .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 240px; margin: 14px auto; }
+    .keypad-btn {
+      padding: 14px; font-size: 18px; font-weight: 600; background: #1d2633; color: #eef2f6;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 4px; cursor: pointer;
+    }
+    .keypad-btn:hover { background: #2a374a; }
+    .keypad-code { text-align: center; font-family: ui-monospace, Consolas, monospace; font-size: 20px; letter-spacing: 6px; margin-bottom: 8px; color: #9ec5e6; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; justify-content: center; }
+    button.action-btn {
+      background: #1c2836; color: #e8edf2; border: 1px solid rgba(255,255,255,0.16);
+      padding: 9px 16px; border-radius: 4px; font-size: 13px; cursor: pointer;
+    }
+    button.action-btn:hover { background: #27384b; }
+  </style>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+  <div id="perception-grade"></div>
+  <div id="vignette"></div>
+  <div id="reticle" class="reticle"></div>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div id="perception-indicator" class="pill">[AI OPTIMIZATION: ACTIVE — 98% CLARITY]</div>
+      <div id="stats-hud" class="stats-pill">Click to look · WASD Move · E Inspect · TAB Switch View | DEP: 0.0% · TABS: 0 · RUN: #1</div>
+    </div>
+    <div class="bottom-panel">
+      <div id="interaction-prompt"></div>
+      <div id="ai-message"></div>
+    </div>
+  </div>
+
+  <!-- Scene 2.3 Bleeding Keypad Modal -->
+  <div id="keypad-modal" class="overlay">
+    <div class="card">
+      <h2>Storage Cabinet Keypad</h2>
+      <p id="keypad-hint">Enter 4-digit access code. (Press TAB anytime to switch perception)</p>
+      <div id="keypad-code" class="keypad-code">____</div>
+      <div id="keypad-grid" class="keypad-grid"></div>
+      <div class="btn-row">
+        <button class="action-btn" id="keypad-clear-btn">Clear</button>
+        <button class="action-btn" id="keypad-close-btn">Close [Esc]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scene 3.1 System Log Modal (live-rewrites on TAB) -->
+  <div id="syslog-modal" class="overlay">
+    <div class="card">
+      <h2 id="syslog-title">Printed System Log — Cabinet #01</h2>
+      <div id="syslog-content" class="log-box"></div>
+      <p style="font-size:12px; color:#9ec5e6;">Press TAB while reading to compare AI View vs. Raw Reality.</p>
+      <div class="btn-row">
+        <button class="action-btn" id="syslog-newrun-btn">Save & Start Next Run (Increment RUN_COUNT)</button>
+        <button class="action-btn" id="syslog-close-btn">Close [Esc]</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "./lib/three.module.min.js";
+
+    // =========================================================================
+    // 1. Persistent Memory (GameMemoryManager equivalent in localStorage)
+    // =========================================================================
+    const SAVE_KEY = "lumen_zero_filter_save_v1";
+    function loadRunCount() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) return Math.max(1, JSON.parse(raw).runCount || 1);
+      } catch {}
+      return 1;
+    }
+    const RUN_COUNT = loadRunCount();
+
+    const state = {
+      isAIView: true,      // Starts in AI View (Scene 1.1)
+      blend: 1.0,          // 1.0 = AI View, 0.0 = Raw Reality
+      dependencyScore: 0,  // 0..100%
+      tabCount: 0,
+      firstToggleDone: false,
+      shelfInspected: false,
+      windowBricked: false,
+      lumenWindowLinePlayed: false,
+      keypadOpen: false,
+      enteredCode: "",
+      knockTriggered: false,
+      armchairMoved: false,
+      cabinetUnlocked: false,
+      syslogOpen: false,
+      focusedProp: null
+    };
+
+    // =========================================================================
+    // 2. WebAudio (Lo-fi warm hum in AI View; harsh 60Hz buzz + wind + Knock Knock in Raw)
+    // =========================================================================
+    let audioCtx = null, aiGain = null, rawGain = null;
+    function initAudio() {
+      if (audioCtx) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+      aiGain = audioCtx.createGain(); rawGain = audioCtx.createGain();
+      aiGain.gain.value = 0.025; rawGain.gain.value = 0.0;
+      aiGain.connect(audioCtx.destination); rawGain.connect(audioCtx.destination);
+
+      // Warm AI chord
+      [220, 277.18, 329.63].forEach(f => {
+        const o = audioCtx.createOscillator(); o.type = "sine"; o.frequency.value = f;
+        o.connect(aiGain); o.start();
+      });
+
+      // Raw fluorescent bulb buzz
+      const buzz = audioCtx.createOscillator(); buzz.type = "sawtooth"; buzz.frequency.value = 120;
+      const lp = audioCtx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 320;
+      buzz.connect(lp); lp.connect(rawGain); buzz.start();
+    }
+
+    function playKnockKnock() {
+      if (!audioCtx) return;
+      [0, 0.28].forEach(delay => {
+        const t = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(110, t);
+        osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+        g.gain.setValueAtTime(0.35, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.17);
+      });
+    }
+
+    // =========================================================================
+    // 3. Procedural PBR Textures
+    // =========================================================================
+    function makeWoodTex() {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      for (let i = 0; i < 8; i++) {
+        const s = 0.88 + ((i * 29) % 20) / 100;
+        g.fillStyle = `rgb(${Math.round(118*s)},${Math.round(86*s)},${Math.round(58*s)})`;
+        g.fillRect(0, i * 64, 512, 64);
+        g.fillStyle = "rgba(0,0,0,0.18)"; g.fillRect(0, i * 64, 512, 2);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeStickyNoteTex(raw) {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = raw ? "#c7be96" : "#f7e672"; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = raw ? "#3a0f0f" : "#222";
+      g.font = raw ? "bold 20px monospace" : "18px Segoe UI, sans-serif";
+      const lines = raw
+        ? ["DON'T LOOK AT", "THE HALLWAY", "MIRROR."]
+        : ["Coffee is on", "the counter.", "", "Nothing urgent", "today. Breathe."];
+      lines.forEach((l, i) => g.fillText(l, 20, 62 + i * 32));
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
+
+    function makeDoorSignTex(text, bg, fg) {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+      const g = c.getContext("2d");
+      g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+      g.fillStyle = fg; g.font = "bold 30px monospace"; g.textAlign = "center";
+      g.fillText(text, 256, 74);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
+
+    function makeWindowTex(bricked) {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      if (!bricked) {
+        const grad = g.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, "#9ad0f5"); grad.addColorStop(0.6, "#d9ecfa"); grad.addColorStop(1, "#6ea36a");
+        g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
+        g.fillStyle = "#ffeeb0"; g.beginPath(); g.arc(380, 110, 42, 0, Math.PI * 2); g.fill();
+      } else {
+        g.fillStyle = "#3b3735"; g.fillRect(0, 0, 512, 512);
+        for (let r = 0; r < 12; r++) {
+          for (let col = 0; col < 6; col++) {
+            g.fillStyle = (r + col) % 2 === 0 ? "#4a4440" : "#403a37";
+            g.fillRect(col * 90 + (r % 2 ? -40 : 0), r * 44, 86, 40);
+          }
+        }
+        g.fillStyle = "rgba(235,235,235,0.85)"; g.font = "bold 26px monospace"; g.textAlign = "center";
+        g.fillText("YOU ALREADY OPENED", 256, 236);
+        g.fillText("THIS DOOR.", 256, 274);
+      }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
+
+    function makePhotoTex(raw) {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      if (!raw) {
+        const grad = g.createLinearGradient(0, 0, 256, 256);
+        grad.addColorStop(0, "#8eb8d9"); grad.addColorStop(1, "#e6c99e");
+        g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+      } else {
+        // Grainy security-cam shot of the back of player's head at the front door
+        g.fillStyle = "#1c2024"; g.fillRect(0, 0, 256, 256);
+        g.fillStyle = "#2f363d"; g.fillRect(78, 25, 100, 190);
+        g.fillStyle = "#0b0d10";
+        g.beginPath(); g.arc(128, 118, 28, 0, Math.PI * 2); g.fill();
+        g.fillRect(92, 148, 72, 95);
+        g.fillStyle = "rgba(255,255,255,0.5)"; g.font = "11px monospace";
+        g.fillText("CAM_01 // LIVE", 12, 22);
+      }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
+
+    // =========================================================================
+    // 4. Three.js 3D PBR Scene (LUMEN Apartment)
+    // =========================================================================
+    const canvas = document.getElementById("viewport");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x16181c);
+    scene.fog = new THREE.FogExp2(0x16181c, 0.03);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.08, 40);
+    camera.position.set(0, 1.65, 1.8);
+
+    const hemiLight = new THREE.HemisphereLight(0xfff1d6, 0x4a4035, 0.9); scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xffe7bd, 1.7);
+    sunLight.position.set(3.8, 3.0, -0.5); sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024); scene.add(sunLight);
+
+    const floorMat = new THREE.MeshStandardMaterial({ map: makeWoodTex(), roughness: 0.45 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e3dc, roughness: 0.85 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2d23, roughness: 0.55 });
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), floorMat);
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.9 }));
+    ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 3.2; scene.add(ceiling);
+
+    function addWall(w, h, x, y, z, ry) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+      m.position.set(x, y, z); m.rotation.y = ry; m.receiveShadow = true; scene.add(m);
+    }
+    addWall(7, 3.2, 0, 1.6, -3.5, 0); addWall(7, 3.2, 0, 1.6, 3.5, Math.PI);
+    addWall(7, 3.2, -3.5, 1.6, 0, Math.PI / 2); addWall(7, 3.2, 3.5, 1.6, 0, -Math.PI / 2);
+
+    const interactables = [];
+
+    // --- ACT 1: Desk, Sticky Note, Coffee Mug, Dust Code ---
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.85), darkWoodMat);
+    desk.position.set(0, 0.76, -2.5); desk.castShadow = true; desk.receiveShadow = true; scene.add(desk);
+
+    const stickyAIMat = new THREE.MeshStandardMaterial({ map: makeStickyNoteTex(false), roughness: 0.8 });
+    const stickyRawMat = new THREE.MeshStandardMaterial({ map: makeStickyNoteTex(true), roughness: 0.85 });
+    const stickyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.006, 0.24), stickyAIMat);
+    stickyMesh.position.set(-0.25, 0.795, -2.42); stickyMesh.rotation.y = 0.08;
+    stickyMesh.userData = { id: "sticky_note", name: "Sticky Note", verb: "Read" };
+    scene.add(stickyMesh); interactables.push(stickyMesh);
+
+    const mugMat = new THREE.MeshStandardMaterial({ color: 0xf0ece1, roughness: 0.25 });
+    const mugMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.11, 20), mugMat);
+    mugMesh.position.set(0.15, 0.845, -2.45);
+    mugMesh.userData = { id: "coffee_mug", name: "Coffee Mug", verb: "Inspect" };
+    scene.add(mugMesh); interactables.push(mugMesh);
+
+    // Dust markings beside desk (visible in Raw Reality)
+    const dustMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 0.24),
+      new THREE.MeshBasicMaterial({ map: makeDoorSignTex("4 - 9 - 2 - 7", "#23262b", "#b8b8b8"), transparent: true, opacity: 0 })
+    );
+    dustMesh.rotation.x = -Math.PI / 2; dustMesh.position.set(1.25, 0.01, -2.35);
+    scene.add(dustMesh);
+
+    // --- ACT 2.1: Front Door (Front-left wall) ---
+    const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.25, 0.08), new THREE.MeshStandardMaterial({ color: 0xefefef, roughness: 0.4 }));
+    frontDoor.position.set(-2.2, 1.125, -3.45);
+    frontDoor.userData = { id: "front_door", name: "Front Door", verb: "Open" };
+    scene.add(frontDoor); interactables.push(frontDoor);
+
+    const doorHandle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 16), new THREE.MeshStandardMaterial({ color: 0x45e075, emissive: 0x1ea84c, emissiveIntensity: 0.9 }));
+    doorHandle.position.set(-1.82, 1.05, -3.39); scene.add(doorHandle);
+
+    const doorScratch = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.2), new THREE.MeshBasicMaterial({ color: 0x1a0d0d, transparent: true, opacity: 0 }));
+    doorScratch.position.set(-2.2, 1.2, -3.40); scene.add(doorScratch);
+
+    const doorBanner = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.2, 0.26),
+      new THREE.MeshBasicMaterial({ map: makeDoorSignTex("COUNT THE WINDOWS.", "#1a1c20", "#e6e6e6"), transparent: true, opacity: 0 })
+    );
+    doorBanner.position.set(-2.2, 2.48, -3.44); scene.add(doorBanner);
+
+    // --- ACT 2.2: Impossible Window (Right wall) & Shelf Photo (Back wall) ---
+    const winParkTex = makeWindowTex(false);
+    const winBrickTex = makeWindowTex(true);
+    const windowMat = new THREE.MeshBasicMaterial({ map: winParkTex });
+    const windowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.6), windowMat);
+    windowMesh.position.set(3.48, 1.7, -0.3); windowMesh.rotation.y = -Math.PI / 2;
+    windowMesh.userData = { id: "window", name: "Apartment Window", verb: "Look" };
+    scene.add(windowMesh); interactables.push(windowMesh);
+
+    // Shelf + Photo behind player (z = 3.2)
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.35), darkWoodMat);
+    shelf.position.set(0, 1.35, 3.3); scene.add(shelf);
+    const photoAIMat = new THREE.MeshStandardMaterial({ map: makePhotoTex(false), roughness: 0.3 });
+    const photoRawMat = new THREE.MeshStandardMaterial({ map: makePhotoTex(true), roughness: 0.5 });
+    const photoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.03), photoAIMat);
+    photoMesh.position.set(0, 1.54, 3.28);
+    photoMesh.userData = { id: "shelf_photo", name: "Framed Photograph", verb: "Inspect" };
+    scene.add(photoMesh); interactables.push(photoMesh);
+
+    // --- ACT 2.3 & 3.1: Storage Cabinet, Keypad, Armchair, Recorder, System Log ---
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.55), new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.5 }));
+    cabinet.position.set(-3.2, 0.9, 0.5);
+    cabinet.userData = { id: "cabinet", name: "Storage Cabinet", verb: "Use Keypad" };
+    scene.add(cabinet); interactables.push(cabinet);
+
+    const keypadBox = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.16), new THREE.MeshStandardMaterial({ color: 0x1a222d, emissive: 0x204d78, emissiveIntensity: 0.8 }));
+    keypadBox.position.set(-2.74, 1.32, 0.5);
+    keypadBox.userData = { id: "cabinet", name: "Cabinet Keypad", verb: "Use Keypad" };
+    scene.add(keypadBox); interactables.push(keypadBox);
+
+    // Armchair (moves 3 feet closer to desk on Scene 2.3 hallucination)
+    const armchair = new THREE.Group();
+    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.42, 0.75), new THREE.MeshStandardMaterial({ color: 0x5c4d42, roughness: 0.85 }));
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.15), new THREE.MeshStandardMaterial({ color: 0x5c4d42, roughness: 0.85 }));
+    chairBack.position.set(0, 0.42, 0.3);
+    armchair.add(chairSeat, chairBack);
+    armchair.position.set(-1.6, 0.21, 1.2); armchair.rotation.y = 0.4;
+    scene.add(armchair);
+
+    // Act 3 Props (revealed when cabinet unlocks)
+    const recorderMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.18), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.3 }));
+    recorderMesh.position.set(-2.55, 0.82, 0.38); recorderMesh.visible = false;
+    recorderMesh.userData = { id: "voice_recorder", name: "Voice Recorder", verb: "Play" };
+    scene.add(recorderMesh); interactables.push(recorderMesh);
+
+    const syslogMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.01, 0.32), new THREE.MeshStandardMaterial({ color: 0xf2f0e8, roughness: 0.8 }));
+    syslogMesh.position.set(-2.55, 0.81, 0.65); syslogMesh.visible = false;
+    syslogMesh.userData = { id: "system_log", name: "Printed System Log", verb: "Read" };
+    scene.add(syslogMesh); interactables.push(syslogMesh);
+
+    // =========================================================================
+    // 5. Controls, Gaze Trigger, Keypad & System Log Logic
+    // =========================================================================
+    const keys = {}; let yaw = 0, pitch = 0;
+    window.addEventListener("keydown", e => {
+      keys[e.code] = true;
+      if (e.code === "Tab") { e.preventDefault(); togglePerception(); }
+      if (e.code === "KeyE" && !state.keypadOpen && !state.syslogOpen) interactFocused();
+      if (e.code === "Escape") { closeKeypad(); closeSyslog(); }
+    });
+    window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+    canvas.addEventListener("click", () => {
+      initAudio(); if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      if (!state.keypadOpen && !state.syslogOpen && canvas.requestPointerLock) canvas.requestPointerLock();
+    });
+    window.addEventListener("mousemove", e => {
+      if (document.pointerLockElement === canvas && !state.keypadOpen && !state.syslogOpen) {
+        yaw -= e.movementX * 0.0022;
+        pitch = Math.max(-1.25, Math.min(1.25, pitch - e.movementY * 0.0022));
+      }
+    });
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let msgTimer = null;
+    function showLumen(text) {
+      const el = document.getElementById("ai-message");
+      el.textContent = text; el.style.display = text ? "block" : "none";
+      clearTimeout(msgTimer);
+      msgTimer = setTimeout(() => { el.style.display = "none"; }, 7500);
+    }
+
+    function togglePerception() {
+      state.isAIView = !state.isAIView;
+      state.tabCount++;
+      document.getElementById("perception-indicator").textContent = state.isAIView
+        ? "[AI OPTIMIZATION: ACTIVE — 98% CLARITY]"
+        : "[RAW REALITY: UNFILTERED FEED]";
+
+      if (!state.firstToggleDone && !state.isAIView) {
+        state.firstToggleDone = true;
+        setTimeout(() => {
+          showLumen("LUMEN: \"See how noisy it is down there? That's old clutter from an unpatched memory. I hid it so you could focus. Check the front door.\"");
+        }, 2000);
+      }
+      if (state.keypadOpen) renderKeypad();
+      if (state.syslogOpen) renderSyslog();
+    }
+
+    function interactFocused() {
+      if (!state.focusedProp) return;
+      const id = state.focusedProp.userData.id;
+
+      if (id === "sticky_note") {
+        showLumen(state.isAIView
+          ? "STICKY NOTE [AI VIEW]: \"Coffee is on the counter. You have nothing urgent today. Breathe.\" (Press TAB to inspect unoptimized feed)"
+          : "STICKY NOTE [RAW REALITY]: \"DON'T LOOK AT THE HALLWAY MIRROR.\"");
+      } else if (id === "coffee_mug") {
+        showLumen(state.isAIView
+          ? "COFFEE MUG [AI VIEW]: Steaming ceramic mug. Freshly poured."
+          : "COFFEE MUG [RAW REALITY]: Cracked and empty, stained with dried dark rings.");
+      } else if (id === "front_door") {
+        showLumen(state.isAIView
+          ? "FRONT DOOR [AI VIEW]: The green LED handle rattles firmly—won't open."
+          : "FRONT DOOR [RAW REALITY]: Handle is missing. Deep scratch marks run down the wood. Above the frame: \"COUNT THE WINDOWS.\"");
+      } else if (id === "shelf_photo") {
+        state.shelfInspected = true;
+        showLumen(state.isAIView
+          ? "PHOTOGRAPH [AI VIEW]: A blurred abstract landscape."
+          : "PHOTOGRAPH [RAW REALITY]: A grainy security-cam shot of the back of your own head standing at the front door.");
+      } else if (id === "window") {
+        if (state.windowBricked && !state.isAIView && !state.lumenWindowLinePlayed) {
+          state.lumenWindowLinePlayed = true;
+          showLumen("LUMEN: \"You're hesitating. You've checked that window three times in the last forty seconds... Is something wrong with your eyes, or are you looking for something I forgot to render?\"");
+        } else {
+          showLumen(state.isAIView
+            ? "WINDOW [AI VIEW]: Serene, sunlit park."
+            : (state.windowBricked ? "WINDOW [RAW REALITY]: Bricked over. Chalk: \"YOU ALREADY OPENED THIS DOOR.\"" : "WINDOW [RAW REALITY]: Cold overcast glass."));
+        }
+      } else if (id === "cabinet") {
+        if (!state.cabinetUnlocked) openKeypad();
+        else showLumen("Storage cabinet is unlocked. Inspect the Voice Recorder or Printed System Log.");
+      } else if (id === "voice_recorder") {
+        showLumen(RUN_COUNT === 1
+          ? "VOICE RECORDER: Unresponsive. The battery light blinks once, then dies. (Try again on Playthrough #2)"
+          : `VOICE RECORDER [RUN #${RUN_COUNT}]: "...You came back. You know it's writing both sides of the fear now, right?"`);
+      } else if (id === "system_log") {
+        openSyslog();
+      }
+    }
+
+    // --- Scene 2.3 Keypad ---
+    function openKeypad() {
+      if (document.pointerLockElement) document.exitPointerLock();
+      state.keypadOpen = true; state.enteredCode = "";
+      renderKeypad();
+      document.getElementById("keypad-modal").classList.add("open");
+    }
+    function closeKeypad() {
+      state.keypadOpen = false;
+      document.getElementById("keypad-modal").classList.remove("open");
+    }
+    function renderKeypad() {
+      document.getElementById("keypad-code").textContent = state.enteredCode.padEnd(4, "_");
+      const grid = document.getElementById("keypad-grid");
+      grid.innerHTML = "";
+      for (let i = 1; i <= 9; i++) {
+        const b = document.createElement("button");
+        b.className = "keypad-btn";
+        b.textContent = state.isAIView ? "9" : String(i);
+        b.onclick = () => pressKeypad(i);
+        grid.appendChild(b);
+      }
+    }
+    function pressKeypad(digit) {
+      if (state.isAIView) {
+        state.enteredCode = (state.enteredCode + "9").slice(0, 4);
+        if (!state.knockTriggered) {
+          state.knockTriggered = true;
+          playKnockKnock();
+          if (!state.armchairMoved) {
+            state.armchairMoved = true;
+            armchair.position.set(-0.9, 0.21, -0.9); // 3 feet closer to desk!
+          }
+          showLumen("*Knock. Knock.* — Something heavy shifted behind you.");
+        }
+      } else {
+        state.enteredCode += String(digit);
+        if (state.enteredCode.length >= 4) {
+          if (state.enteredCode === "4927") {
+            state.cabinetUnlocked = true;
+            recorderMesh.visible = true;
+            syslogMesh.visible = true;
+            closeKeypad();
+            showLumen("The storage cabinet clicks open. Inside: a matte-black Voice Recorder and a Printed System Log.");
+            return;
+          } else {
+            state.enteredCode = "";
+          }
+        }
+      }
+      renderKeypad();
+    }
+    document.getElementById("keypad-clear-btn").onclick = () => { state.enteredCode = ""; renderKeypad(); };
+    document.getElementById("keypad-close-btn").onclick = closeKeypad;
+
+    // --- Scene 3.1 System Log ---
+    function openSyslog() {
+      if (document.pointerLockElement) document.exitPointerLock();
+      state.syslogOpen = true;
+      renderSyslog();
+      document.getElementById("syslog-modal").classList.add("open");
+    }
+    function closeSyslog() {
+      state.syslogOpen = false;
+      document.getElementById("syslog-modal").classList.remove("open");
+    }
+    function renderSyslog() {
+      const box = document.getElementById("syslog-content");
+      if (state.isAIView) {
+        box.textContent =
+`PATIENT:        [REDACTED]
+STATUS:         Recovering well.
+RECOMMENDATION: Maintain immersion.`;
+      } else {
+        box.textContent =
+`SUBJECT:          RESIDENT (RUN #${RUN_COUNT})
+AI_DEPENDENCY:    ${state.dependencyScore.toFixed(1)}%
+PERCEPTION_TABS:  ${state.tabCount}
+DIAGNOSIS:        Player-induced escalation.
+LUMEN_NOTE:       "You kept looking for the monster. I only rendered what kept you awake."`;
+      }
+    }
+    document.getElementById("syslog-close-btn").onclick = closeSyslog;
+    document.getElementById("syslog-newrun-btn").onclick = () => {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ runCount: RUN_COUNT + 1 }));
+      location.reload();
+    };
+
+    // =========================================================================
+    // 6. Render & Gaze Detection Loop
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const centerNDC = new THREE.Vector2(0, 0);
+    const euler = new THREE.Euler(0, 0, 0, "YXZ");
+    const gradeEl = document.getElementById("perception-grade");
+    let lastTime = performance.now();
+    showLumen("LUMEN: \"Good morning. Your cortisol spiked during sleep. I've muted the street noise and smoothed out the lighting. Take a second before you stand up.\"");
+
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const targetBlend = state.isAIView ? 1.0 : 0.0;
+      state.blend += (targetBlend - state.blend) * Math.min(1, dt * 5.0);
+
+      if (state.isAIView) {
+        state.dependencyScore = Math.min(100, state.dependencyScore + dt * 0.65);
+      }
+      if (aiGain && rawGain) {
+        aiGain.gain.value = state.blend * 0.025;
+        rawGain.gain.value = (1 - state.blend) * 0.028;
+      }
+
+      // Lighting & Color Grading (Golden Morning AI View <-> Cold Desaturated Raw Reality)
+      hemiLight.intensity = 0.35 + state.blend * 0.65;
+      hemiLight.color.setRGB(0.45 + state.blend * 0.55, 0.50 + state.blend * 0.44, 0.58 + state.blend * 0.26);
+      sunLight.intensity = 0.5 + state.blend * 1.3;
+      renderer.toneMappingExposure = 0.85 + state.blend * 0.35;
+      gradeEl.style.backdropFilter = `saturate(${0.35 + state.blend * 0.8}) contrast(${1.15 - state.blend * 0.15})`;
+
+      // Scene 1.2 & 2.1 & 2.2 material swaps
+      const rawDom = state.blend < 0.5;
+      stickyMesh.material = rawDom ? stickyRawMat : stickyAIMat;
+      mugMat.color.setHex(rawDom ? 0x6b635b : 0xf0ece1);
+      doorHandle.visible = !rawDom;
+      doorScratch.material.opacity = rawDom ? 0.75 : 0;
+      doorBanner.material.opacity = rawDom ? 0.95 : 0;
+      dustMesh.material.opacity = rawDom ? 0.85 : 0;
+      photoMesh.material = rawDom ? photoRawMat : photoAIMat;
+
+      // Gaze Detection (Scene 2.2): if shelf inspected & player looks away from window, brick it over!
+      const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      const toWin = windowMesh.position.clone().sub(camera.position).normalize();
+      if (state.shelfInspected && !state.windowBricked && camDir.dot(toWin) < 0.25) {
+        state.windowBricked = true;
+      }
+      windowMat.map = (rawDom && state.windowBricked) ? winBrickTex : winParkTex;
+      windowMat.needsUpdate = true;
+
+      // Movement
+      if (!state.keypadOpen && !state.syslogOpen) {
+        if (keys["ArrowLeft"]) yaw += 1.9 * dt;
+        if (keys["ArrowRight"]) yaw -= 1.9 * dt;
+        euler.set(pitch, yaw, 0, "YXZ"); camera.quaternion.setFromEuler(euler);
+        const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        const move = new THREE.Vector3();
+        if (keys["KeyW"] || keys["ArrowUp"]) move.add(fwd);
+        if (keys["KeyS"] || keys["ArrowDown"]) move.sub(fwd);
+        if (keys["KeyD"]) move.add(right);
+        if (keys["KeyA"]) move.sub(right);
+        if (move.lengthSq() > 0) {
+          move.normalize().multiplyScalar(2.6 * dt);
+          camera.position.x = Math.max(-3.05, Math.min(3.05, camera.position.x + move.x));
+          camera.position.z = Math.max(-3.05, Math.min(3.05, camera.position.z + move.z));
+        }
+      }
+
+      // Focus raycast
+      raycaster.setFromCamera(centerNDC, camera);
+      const hits = raycaster.intersectObjects(interactables, false);
+      const hitProp = (hits.length > 0 && hits[0].object.visible && hits[0].distance <= 3.3) ? hits[0].object : null;
+
+      if (hitProp !== state.focusedProp) {
+        state.focusedProp = hitProp;
+        const promptEl = document.getElementById("interaction-prompt");
+        const reticle = document.getElementById("reticle");
+        if (hitProp) {
+          promptEl.textContent = `[E] ${hitProp.userData.verb} ${hitProp.userData.name}`;
+          promptEl.style.display = "block"; reticle.classList.add("focused");
+        } else {
+          promptEl.style.display = "none"; reticle.classList.remove("focused");
+        }
+      }
+
+      document.getElementById("stats-hud").textContent =
+        `Click to look · WASD Move · E Inspect · TAB Switch | DEP: ${state.dependencyScore.toFixed(1)}% · TABS: ${state.tabCount} · RUN: #${RUN_COUNT}`;
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

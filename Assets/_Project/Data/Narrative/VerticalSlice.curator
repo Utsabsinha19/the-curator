@@ -1,0 +1,50 @@
+# CuraScript (.curator) - Vertical Slice Narrative & Mutation Rules
+# Compiled by CuratorScriptImporter into a CuratorScriptAsset.
+
+# Immutable canonical log entries
+ENTRY note_1 "Do not open the door after midnight. Check the hallway lock first."
+ENTRY clock_1 "02:14 AM - Power fluctuation recorded in Corridor B."
+ENTRY door_1 "Exit sealed pending morning inspection."
+
+# Authored narrative beats
+STATE Arrival {
+    SAY "Good morning. The apartment is quiet today. Take your time."
+    ON interact("desk_note") -> Orientation
+}
+
+STATE Orientation {
+    SAY "You paused here longer than yesterday. Would you like me to simplify the label?"
+    ON interact("wall_clock") -> FirstAssistance
+}
+
+STATE FirstAssistance {
+    SAY "I can filter out unnecessary visual noise whenever you prefer."
+    ON toggle("AICurated") -> TrustEstablished
+}
+
+STATE TrustEstablished {
+    SAY "I have retained the version that was most useful to you."
+    ON mutate("mut_note_1") -> FirstDiscrepancy
+}
+
+STATE FirstDiscrepancy {
+    SAY "Your earlier note is still here. It has become easier to read."
+    ON interact("exit_door") -> ExitDecision
+}
+
+STATE ExitDecision {
+    SAY "The door is available. You do not need to decide yet."
+}
+
+# Fair, discoverable log mutations (never while visible or actively read)
+MUTATE mut_note_1 ON note_1 {
+    WHEN dependency >= 20 AND look_away >= 2.5
+    CUE TimestampMismatch
+    TO "The hallway lock is already verified. You may open the door when ready."
+}
+
+MUTATE mut_clock_1 ON clock_1 {
+    WHEN dependency >= 40 AND look_away >= 3.0
+    CUE LineBreakShift
+    TO "02:14 AM - Routine calibration complete."
+}

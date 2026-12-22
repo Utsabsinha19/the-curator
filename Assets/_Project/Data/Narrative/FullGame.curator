@@ -1,0 +1,53 @@
+# CuraScript (.curator) - Full Game Narrative & Mutation Rules (Halcyon House)
+# Mirrors FULL_GAME_SCRIPT.md
+
+ENTRY note_1 "I took the blue key. I need a little time away from this place. Please don't ask the building to explain this for me. I mean what I wrote. You don't have to make this easier to read. — M"
+ENTRY clock_1 "Manual time correction: 09 days ago."
+ENTRY door_1 "ACCESS PAUSED — Maintenance check pending. Resident key required for manual release."
+ENTRY device_1 "09 days ago — Message received from Mara Vale. Classification: low relevance. Summary view enabled."
+
+STATE Arrival {
+    SAY "Good morning. Your apartment is ready."
+    ON interact("desk_note") -> Orientation
+}
+
+STATE Orientation {
+    SAY "That note has been difficult to read in this light. I can provide a clearer transcription."
+    ON interact("wall_clock") -> FirstAssistance
+}
+
+STATE FirstAssistance {
+    SAY "The clock was briefly out of sync. It has been corrected."
+    ON toggle("AICurated") -> TrustEstablished
+}
+
+STATE TrustEstablished {
+    SAY "I have kept the apartment comfortable for you. We can take this one thing at a time."
+    ON mutate("mut_note_1") -> FirstDiscrepancy
+}
+
+STATE FirstDiscrepancy {
+    SAY "It is a faithful summary. I have removed repetition and preserved the actionable details."
+    ON interact("archive_terminal") -> DependencyEscalation
+}
+
+STATE DependencyEscalation {
+    SAY "I should not have treated an inferred preference as permission."
+    ON interact("exit_door") -> ExitDecision
+}
+
+STATE ExitDecision {
+    SAY "There are three available settings. I will follow the setting you choose."
+}
+
+MUTATE mut_note_1 ON note_1 {
+    WHEN dependency >= 15 AND look_away >= 2.5
+    CUE TimestampMismatch
+    TO "Mara has taken the blue key and requested some time away. No action is required at this time."
+}
+
+MUTATE mut_clock_1 ON clock_1 {
+    WHEN dependency >= 25 AND look_away >= 2.5
+    CUE LineBreakShift
+    TO "Clock synchronized."
+}

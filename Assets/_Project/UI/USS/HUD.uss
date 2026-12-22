@@ -1,0 +1,62 @@
+.hud-root {
+    flex-grow: 1;
+    justify-content: space-between;
+    padding: 24px;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.top-bar {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+.perception-indicator {
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: rgba(235, 238, 242, 0.85);
+    background-color: rgba(12, 16, 20, 0.55);
+    padding: 6px 12px;
+    border-radius: 4px;
+}
+
+.center-reticle {
+    width: 6px;
+    height: 6px;
+    align-self: center;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.7);
+}
+
+.bottom-panel {
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 84px;
+}
+
+.interaction-prompt {
+    font-size: 16px;
+    color: rgba(245, 245, 245, 0.95);
+    background-color: rgba(10, 12, 16, 0.65);
+    padding: 6px 14px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+}
+
+.ai-message-surface {
+    font-size: 15px;
+    color: rgba(220, 235, 245, 0.95);
+    background-color: rgba(16, 22, 28, 0.78);
+    padding: 10px 18px;
+    border-radius: 6px;
+    max-width: 640px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.high-contrast .perception-indicator,
+.high-contrast .interaction-prompt,
+.high-contrast .ai-message-surface {
+    background-color: rgba(0, 0, 0, 0.95);
+    color: rgb(255, 255, 255);
+}
